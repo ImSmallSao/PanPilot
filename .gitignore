@@ -1,0 +1,17 @@
+.env*
+!.env.example
+data/
+files/
+.venv/
+BaiduPCS-Go*
+__pycache__/
+*.pyc
+*.log
+*.db
+*.sqlite*
+.api_tokens
+backup_jobs.json
+backup_logs.json
+uploads/
+thumbnails/
+*.zip

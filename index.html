@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PanPilot - 百度网盘</title>
+    <link rel="stylesheet" href="./static/css/style.css?v=24">
+</head>
+<body>
+    <div id="app">
+        <!-- 授权页面 -->
+        <div id="auth-page" class="auth-page hidden">
+            <div class="auth-box">
+                <h1>PanPilot</h1>
+                <p>百度网盘传输与备份控制台</p>
+                <form id="admin-login" class="auth-step">
+                    <p>首次使用请查看服务器上的 data/admin-password 文件。</p>
+                    <input id="admin-password" type="password" autocomplete="current-password" placeholder="控制台管理员密码" required>
+                    <button class="btn-primary">登录控制台</button>
+                </form>
+                <form id="drive-login" class="auth-step hidden">
+                    <p>连接百度网盘。仅在可信的本机或 HTTPS 环境输入账户凭据。</p>
+                    <input id="bduss" type="password" autocomplete="off" placeholder="BDUSS" required>
+                    <input id="stoken" type="password" autocomplete="off" placeholder="STOKEN（可选）">
+                    <button class="btn-primary">连接网盘</button>
+                    <button class="btn-small" type="button" id="admin-exit">退出控制台</button>
+                </form>
+                <div id="auth-msg" class="auth-msg"></div>
+            </div>
+        </div>
+
+        <!-- 主界面 -->
+        <div id="main-page" class="main-page hidden">
+            <!-- 顶部栏 -->
+            <header class="header">
+                <div class="logo">PanPilot</div>
+                <div class="search-box">
+                    <input type="text" id="search-input" placeholder="搜索网盘文件...">
+                    <button id="btn-search">搜索</button>
+                    <button id="btn-clear-search" class="btn-small hidden">清除</button>
+                </div>
+                <div class="user-info">
+                    <span id="quota-text">-- / --</span>
+                    <button id="btn-theme-toggle" title="切换主题">🌙</button>
+                    <button id="btn-logout" class="btn-small">断开网盘</button>
+                    <button id="admin-logout" class="btn-small">退出控制台</button>
+                </div>
+            </header>
+
+            <div class="body">
+                <!-- 侧边栏 -->
+                <aside class="sidebar">
+                    <nav>
+                        <a href="#" class="nav-item active" data-page="files">
+                            <span class="icon">📁</span> 全部文件
+                        </a>
+                        <a href="#/recycle" class="nav-item" data-page="recycle">
+                            <span class="icon">🗑️</span> 回收站
+                        </a>
+                        <a href="#/offline" class="nav-item" data-page="offline">
+                            <span class="icon">⬇️</span> 离线下载
+                        </a>
+                        <a href="#/tasks" class="nav-item" data-page="tasks">
+                            <span class="icon">📋</span> 传输任务
+                        </a>
+                        <a href="#/backup" class="nav-item" data-page="backup">
+                            <span class="icon">⏰</span> 定时备份
+                        </a>
+                    </nav>
+                </aside>
+
+                <!-- 内容区 -->
+                <main class="content">
+                    <!-- 工具栏 -->
+                    <div class="toolbar">
+                        <div class="toolbar-left hidden" id="toolbar-recycle">
+                            <button class="btn-normal" id="btn-restore" disabled>还原到原位置</button>
+                            <button class="btn-normal" id="btn-recycle-refresh">刷新</button>
+                        </div>
+                        <div class="toolbar-left" id="toolbar-normal">
+                            <button id="btn-upload" class="btn-primary">📤 上传</button>
+                            <button id="btn-upload-server" class="btn-normal">🖥️ 上传服务器文件</button>
+                            <button id="btn-mkdir" class="btn-normal">📂 新建文件夹</button>
+                            <button id="btn-offline" class="btn-normal">🌐 离线下载</button>
+                            <button id="btn-share-download" class="btn-normal">📥 分享下载</button>
+                            <button id="btn-share-link" class="btn-normal">🔗 分享直链</button>
+                            <button id="btn-cache" class="btn-normal">🧹 清理缓存</button>
+                            <button id="btn-refresh" class="btn-normal">🔄 刷新</button>
+                            <button id="btn-backup" class="btn-normal">⏰ 备份</button>
+                        </div>
+                        <div class="toolbar-left hidden" id="toolbar-selected">
+                            <button id="btn-sel-download" class="btn-normal">⬇️ 下载</button>
+                            <button id="btn-sel-download-server" class="btn-normal">🖥️ 下载到服务器</button>
+                            <button id="btn-sel-delete" class="btn-normal">🗑️ 删除</button>
+                            <button id="btn-sel-move" class="btn-normal">📂 移动到</button>
+                            <button id="btn-sel-copy" class="btn-normal">📋 复制到</button>
+                            <button id="btn-sel-rename" class="btn-normal hidden">✏️ 重命名</button>
+                            <button id="btn-sel-link" class="btn-normal">🔗 获取直链</button>
+                            <span id="sel-count" style="margin-left:8px;color:#666;font-size:13px;"></span>
+                        </div>
+                        <div class="toolbar-right">
+                            <button id="btn-view-list" class="btn-icon active" title="列表视图">☰</button>
+                            <button id="btn-view-grid" class="btn-icon" title="网格视图">▦</button>
+                        </div>
+                    </div>
+
+                    <!-- 面包屑 -->
+                    <div class="breadcrumb" id="breadcrumb"></div>
+
+                    <!-- 拖拽上传提示 -->
+                    <div id="drop-zone" class="drop-zone hidden">
+                        <div class="drop-zone-text">释放文件以上传</div>
+                    </div>
+
+                    <!-- 文件列表 -->
+                    <div class="file-list-container">
+                        <div id="file-list-header" class="file-list-header">
+                            <label class="checkbox-all"><input type="checkbox" id="check-all"></label>
+                            <span class="col-name">文件名</span>
+                            <span class="col-size">大小</span>
+                            <span class="col-time">修改时间</span>
+                        </div>
+                        <div id="file-list" class="file-list list-view"></div>
+                    </div>
+
+                    <!-- 底部状态栏 -->
+                    <div class="statusbar">
+                        <span id="status-text">就绪</span>
+                        <span id="status-selected"></span>
+                    </div>
+                </main>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：新建文件夹 -->
+    <div id="modal-mkdir" class="modal hidden">
+        <div class="modal-box">
+            <h3>新建文件夹</h3>
+            <input type="text" id="mkdir-name" placeholder="请输入文件夹名称">
+            <div class="modal-btns">
+                <button class="btn-cancel" data-close="modal-mkdir">取消</button>
+                <button class="btn-confirm" id="btn-mkdir-confirm">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：离线下载 -->
+    <div id="modal-offline" class="modal hidden">
+        <div class="modal-box">
+            <h3>离线下载</h3>
+            <input type="text" id="offline-url" placeholder="输入下载链接 (HTTP/磁力)">
+            <div class="modal-btns">
+                <button class="btn-cancel" data-close="modal-offline">取消</button>
+                <button class="btn-confirm" id="btn-offline-confirm">添加</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：分享直链 -->
+    <div id="modal-share-link" class="modal hidden">
+        <div class="modal-box">
+            <h3>分享直链</h3>
+            <input type="text" id="share-link-url" placeholder="粘贴分享链接，如 https://pan.baidu.com/s/1xxx">
+            <input type="text" id="share-link-pwd" placeholder="提取码（选填，支持整合链接自动解析）" style="margin-top:8px;">
+            <p style="font-size:12px;color:#999;margin-top:6px;">文件将临时转存到网盘后获取直链，获取后自动删除，不占用空间</p>
+            <div class="modal-btns">
+                <button class="btn-cancel" data-close="modal-share-link">取消</button>
+                <button class="btn-confirm" id="btn-share-link-confirm">获取直链</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：分享下载 -->
+    <div id="modal-share-download" class="modal hidden">
+        <div class="modal-box" style="width:560px;max-width:95vw;">
+            <h3>分享下载</h3>
+            <p style="font-size:12px;color:#999;margin-bottom:8px;">把别人分享的文件转存到自己的网盘，再下载到服务器本地</p>
+            <input type="text" id="sd-url" placeholder="粘贴分享链接，如 https://pan.baidu.com/s/1xxx">
+            <input type="text" id="sd-pwd" placeholder="提取码（选填）" style="margin-top:8px;">
+            <div style="margin-top:10px;">
+                <label style="font-size:13px;display:block;margin-bottom:4px;">保存到服务器:</label>
+                <input type="text" id="sd-local-dir" placeholder="/files/downloads" style="width:100%;">
+            </div>
+            <p style="font-size:12px;color:#999;margin-top:6px;">路径必须在用户家目录或项目目录内；目录不存在会自动创建</p>
+            <div class="modal-btns">
+                <button class="btn-cancel" data-close="modal-share-download">取消</button>
+                <button class="btn-confirm" id="btn-sd-confirm">开始下载</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：定时备份 -->
+    <div id="modal-backup" class="modal hidden">
+        <div class="modal-box" style="width:560px;max-width:95vw;">
+            <h3>新建定时备份</h3>
+            <input type="text" id="backup-name" placeholder="任务名称，如 每日备份数据">
+
+            <div style="margin-top:8px;display:flex;gap:8px;">
+                <div style="flex:1;">
+                    <label style="font-size:12px;color:var(--text-tertiary);">服务器源路径（可多个，换行分隔）</label>
+                    <div style="display:flex;gap:4px;margin-top:4px;">
+                        <textarea id="backup-source" placeholder="/files/backup" rows="2" style="margin-bottom:0;flex:1;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-secondary);color:var(--text-primary);font-family:var(--font);font-size:13px;resize:vertical;"></textarea>
+                        <button class="btn-small" id="btn-pick-source" style="align-self:flex-start;">📁</button>
+                    </div>
+                </div>
+                <div style="flex:1;">
+                    <label style="font-size:12px;color:var(--text-tertiary);">网盘目标目录</label>
+                    <div style="display:flex;gap:4px;margin-top:4px;">
+                        <input type="text" id="backup-dest" placeholder="/PanPilot/backup" style="margin-bottom:0;flex:1;">
+                        <button class="btn-small" id="btn-pick-dest">📂</button>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex;gap:8px;margin-top:10px;">
+                <select id="backup-schedule-type" style="flex:1;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-secondary);color:var(--text-primary);">
+                    <option value="daily">每天</option>
+                    <option value="weekly">每周日</option>
+                    <option value="hourly">每小时</option>
+                    <option value="cron">自定义 Cron</option>
+                </select>
+                <input type="text" id="backup-schedule-time" value="02:00" placeholder="HH:MM" style="width:100px;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-secondary);color:var(--text-primary);">
+                <input type="text" id="backup-schedule-cron" class="hidden" placeholder="0 2 * * *" style="width:140px;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-secondary);color:var(--text-primary);">
+            </div>
+            <p style="font-size:12px;color:var(--text-tertiary);margin-top:6px;">备份将上传源路径下的所有文件到网盘目标目录，不会删除网盘已有文件</p>
+            <div class="modal-btns">
+                <button class="btn-cancel" data-close="modal-backup">取消</button>
+                <button class="btn-confirm" id="btn-backup-confirm">创建</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：备份-选择服务器源路径 -->
+    <div id="modal-pick-source" class="modal hidden">
+        <div class="modal-box modal-box-server" style="width:760px;max-width:95vw;">
+            <h3>选择服务器源路径</h3>
+            <p style="font-size:13px;color:#666;margin-bottom:8px;">单击切换选中（✓ 蓝边），双击进入子目录；可多选文件/文件夹</p>
+            <div style="display:flex;gap:12px;flex:1;min-height:0;">
+                <div style="flex:1;display:flex;flex-direction:column;min-width:0;">
+                    <div class="server-breadcrumb" id="pick-source-breadcrumb"></div>
+                    <div class="server-file-list" style="flex:1;">
+                        <div class="server-file-header">
+                            <label class="srv-check"><input type="checkbox" id="pick-source-check-all"></label>
+                            <span class="srv-name">名称</span>
+                            <span class="srv-size">大小</span>
+                        </div>
+                        <div id="pick-source-dir-list"></div>
+                    </div>
+                    <div class="server-file-footer">
+                        <span id="pick-source-current-dir">当前: /</span>
+                    </div>
+                </div>
+                <div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;min-width:0;">
+                    <div style="font-size:12px;color:var(--text-tertiary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;padding:0 0 8px 0;display:flex;justify-content:space-between;align-items:center;">
+                        <span>已选 (<span id="pick-source-count">0</span>)</span>
+                        <button class="btn-small" id="btn-pick-source-clear" style="padding:2px 8px;font-size:11px;">清空</button>
+                    </div>
+                    <div id="pick-source-selected" style="flex:1;overflow-y:auto;background:var(--bg-secondary);border:1px solid var(--glass-border);border-radius:var(--radius-sm);padding:6px;"></div>
+                </div>
+            </div>
+            <div class="modal-btns">
+                <button class="btn-cancel" data-close="modal-pick-source">取消</button>
+                <button class="btn-confirm" id="btn-pick-source-confirm">确认选择</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：备份-选择网盘目标目录 -->
+    <div id="modal-pick-dest" class="modal hidden">
+        <div class="modal-box" style="width:560px;max-width:95vw;height:480px;display:flex;flex-direction:column;">
+            <h3>选择网盘目标目录</h3>
+            <p style="font-size:13px;color:#666;margin-bottom:8px;">单击选中文件夹，双击进入</p>
+            <div class="server-breadcrumb" id="pick-dest-breadcrumb"></div>
+            <div class="server-file-list" style="flex:1;">
+                <div class="server-file-header">
+                    <span class="srv-icon"></span>
+                    <span class="srv-name">目录名</span>
+                </div>
+                <div id="pick-dest-dir-list"></div>
+            </div>
+            <div class="server-file-footer">
+                <span id="pick-dest-selected-dir">当前: /</span>
+            </div>
+            <div class="modal-btns">
+                <button class="btn-cancel" data-close="modal-pick-dest">取消</button>
+                <button class="btn-confirm" id="btn-pick-dest-confirm">选中此目录</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：下载到服务器 -->
+    <div id="modal-download-server" class="modal hidden">
+        <div class="modal-box modal-box-server">
+            <h3>下载到服务器</h3>
+            <div class="server-breadcrumb" id="download-server-breadcrumb"></div>
+            <div class="folder-tools" id="folder-tools">
+                <button class="btn-normal" id="folder-create" disabled>＋ 新建文件夹</button>
+                <button class="btn-normal" id="folder-rename" disabled>重命名</button>
+                <span>单击选中，双击进入</span>
+            </div>
+            <form class="folder-tools hidden" id="folder-editor">
+                <input id="folder-name" aria-label="文件夹名称" placeholder="输入文件夹名称" autocomplete="off" required>
+                <button class="btn-confirm" id="folder-save" type="submit">创建</button>
+                <button class="btn-cancel" id="folder-cancel" type="button">取消</button>
+            </form>
+            <div id="folder-error" role="alert"></div>
+            <div class="server-file-list">
+                <div class="server-file-header">
+                    <span class="srv-icon"></span>
+                    <span class="srv-name">目录名</span>
+                </div>
+                <div id="download-server-dir-list"></div>
+            </div>
+            <div class="server-file-footer">
+                <span id="download-server-selected-dir">当前: /files/downloads</span>
+            </div>
+            <div class="modal-btns">
+                <button class="btn-cancel" data-close="modal-download-server">取消</button>
+                <button class="btn-confirm" id="btn-download-server-confirm">开始下载</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：上传服务器文件 -->
+    <div id="modal-upload-server" class="modal hidden">
+        <div class="modal-box modal-box-server">
+            <h3>上传服务器文件</h3>
+            <div class="server-breadcrumb" id="server-breadcrumb"></div>
+            <div class="server-file-list">
+                <div class="server-file-header">
+                    <label class="srv-check"><input type="checkbox" id="server-check-all"></label>
+                    <span class="srv-name">名称</span>
+                    <span class="srv-size">大小</span>
+                    <span class="srv-time">修改时间</span>
+                </div>
+                <div id="server-file-list"></div>
+            </div>
+            <div class="server-file-footer">
+                <span id="server-status">已选择 0 项</span>
+            </div>
+            <div class="modal-btns">
+                <button class="btn-cancel" data-close="modal-upload-server">取消</button>
+                <button class="btn-confirm" id="btn-upload-server-confirm">上传</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：清理缓存 -->
+    <div id="modal-cache" class="modal hidden">
+        <div class="modal-box" style="width:540px;max-width:95vw;">
+            <div class="preview-header">
+                <span>清理缩略图缓存</span>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <button id="btn-cache-refresh" class="btn-small" title="刷新">🔄 刷新</button>
+                    <button class="btn-close" data-close="modal-cache">✕</button>
+                </div>
+            </div>
+            <p style="font-size:12px;color:var(--text-tertiary);margin-bottom:14px;">仅清理应用生成的缩略图，保留下载文件和传输中的临时文件。</p>
+            <div id="cache-body"></div>
+        </div>
+    </div>
+
+    <!-- 模态框：重命名 -->
+    <div id="modal-rename" class="modal hidden">
+        <div class="modal-box">
+            <h3>重命名</h3>
+            <input type="text" id="rename-name" placeholder="新名称">
+            <div class="modal-btns">
+                <button class="btn-cancel" data-close="modal-rename">取消</button>
+                <button class="btn-confirm" id="btn-rename-confirm">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：移动到 / 复制到 -->
+    <div id="modal-move" class="modal hidden">
+        <div class="modal-box modal-box-large">
+            <h3 id="move-title">移动到</h3>
+            <div class="folder-tree" id="folder-tree"></div>
+            <div class="modal-btns">
+                <button class="btn-cancel" data-close="modal-move">取消</button>
+                <button class="btn-confirm" id="btn-move-confirm">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 模态框：预览 -->
+    <div id="modal-preview" class="modal hidden">
+        <div class="modal-box modal-box-xlarge">
+            <div class="preview-header">
+                <span id="preview-title">预览</span>
+                <button class="btn-close" data-close="modal-preview">✕</button>
+            </div>
+            <div class="preview-body" id="preview-body"></div>
+        </div>
+    </div>
+
+    <!-- 模态框：获取直链 -->
+    <div id="modal-link" class="modal hidden">
+        <div class="modal-box modal-box-large">
+            <div class="preview-header">
+                <span id="link-title">获取直链</span>
+                <button class="btn-close" data-close="modal-link">✕</button>
+            </div>
+            <div id="link-body" style="padding:16px;"></div>
+        </div>
+    </div>
+
+    <!-- 隐藏的上传 input -->
+    <input type="file" id="file-input" multiple style="display:none">
+
+    <!-- 右键菜单 -->
+    <div id="context-menu" class="context-menu hidden">
+        <div class="ctx-item hidden" data-action="restore">还原到原位置</div>
+        <div class="ctx-item" data-action="download">下载</div>
+        <div class="ctx-item" data-action="download-server">下载到服务器</div>
+        <div class="ctx-item" data-action="rename">重命名</div>
+        <div class="ctx-item" data-action="move">移动到</div>
+        <div class="ctx-item" data-action="copy">复制到</div>
+        <div class="ctx-item" data-action="delete">删除</div>
+        <div class="ctx-sep"></div>
+        <div class="ctx-item" data-action="preview">预览</div>
+        <div class="ctx-item" data-action="link">获取直链</div>
+    </div>
+
+    <script src="./static/js/app.js?v=29"></script>
+</body>
+</html>

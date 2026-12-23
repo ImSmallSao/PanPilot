@@ -1,0 +1,12 @@
+**
+!app.py
+!index.html
+!static/
+!static/css/
+!static/css/style.css
+!static/js/
+!static/js/app.js
+!requirements.txt
+!fetch_cli.py
+!LICENSE
+!NOTICE

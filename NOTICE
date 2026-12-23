@@ -1,0 +1,5 @@
+PanPilot
+This project is independent of Baidu.
+The container includes BaiduPCS-Go v4.0.1 from qjfoidnh/BaiduPCS-Go,
+based on iikira/BaiduPCS-Go, under Apache License 2.0.
+https://github.com/qjfoidnh/BaiduPCS-Go
